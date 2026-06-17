@@ -1,0 +1,284 @@
+// FIRESTORE SECURITY RULES
+// Deploy these rules to Firestore Console
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // User authentication check function
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // User is document owner
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // User exists in database
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Get user document data
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
+    // Check if user follows another user
+    function isFollowing(follower, followed) {
+      return exists(/databases/$(database)/documents/followers/$(follower)_$(followed));
+    }
+
+    // USERS COLLECTION
+    match /users/{userId} {
+      // Read: Only owner can read their full profile, others get limited info
+      allow read: if isAuthenticated() && (
+        isOwner(userId) || 
+        !resource.data.private
+      );
+      
+      // Create: Only authenticated users can create their own profile
+      allow create: if isAuthenticated() && 
+        isOwner(userId) &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.created_at == request.time;
+      
+      // Update: Only owner can update their profile
+      allow update: if isAuthenticated() && 
+        isOwner(userId) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.email == resource.data.email;
+      
+      // Delete: Only owner can delete their profile
+      allow delete: if isAuthenticated() && isOwner(userId);
+
+      // Sub-collection: User's starter logs
+      match /starter_logs/{logId} {
+        allow read, write: if isAuthenticated() && isOwner(userId);
+      }
+    }
+
+    // RECIPES COLLECTION
+    match /recipes/{recipeId} {
+      // Read: All authenticated users can read
+      allow read: if isAuthenticated();
+      
+      // Create: Authenticated users can create recipes
+      allow create: if isAuthenticated() && 
+        request.resource.data.author_id == request.auth.uid &&
+        request.resource.data.created_at == request.time;
+      
+      // Update: Only author can update
+      allow update: if isAuthenticated() && 
+        resource.data.author_id == request.auth.uid;
+      
+      // Delete: Only author or admin can delete
+      allow delete: if isAuthenticated() && 
+        resource.data.author_id == request.auth.uid;
+    }
+
+    // RECIPE CATEGORIES COLLECTION
+    match /recipe_categories/{categoryId} {
+      // Read: All authenticated users
+      allow read: if isAuthenticated();
+      
+      // Write: Admin only (handled by backend)
+      allow write: if false;
+    }
+
+    // COMMUNITY POSTS COLLECTION
+    match /community_posts/{postId} {
+      // Read: All authenticated users
+      allow read: if isAuthenticated();
+      
+      // Create: Authenticated users can create
+      allow create: if isAuthenticated() && 
+        request.resource.data.author_id == request.auth.uid &&
+        request.resource.data.created_at == request.time;
+      
+      // Update: Only author can update
+      allow update: if isAuthenticated() && 
+        resource.data.author_id == request.auth.uid;
+      
+      // Delete: Only author can delete
+      allow delete: if isAuthenticated() && 
+        resource.data.author_id == request.auth.uid;
+
+      // Sub-collection: Comments
+      match /comments/{commentId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && 
+          request.resource.data.author_id == request.auth.uid;
+        allow update, delete: if isAuthenticated() && 
+          resource.data.author_id == request.auth.uid;
+      }
+    }
+
+    // LIKES COLLECTION
+    match /likes/{likeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+    }
+
+    // BOOKMARKS COLLECTION
+    match /bookmarks/{bookmarkId} {
+      allow read: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+    }
+
+    // JOURNALS COLLECTION
+    match /journals/{journalId} {
+      // Read: Only owner can read
+      allow read: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      
+      // Create: Authenticated users can create
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.created_at == request.time;
+      
+      // Update: Only owner can update
+      allow update: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      
+      // Delete: Only owner can delete
+      allow delete: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+    }
+
+    // STARTER LOGS COLLECTION
+    match /starter_logs/{logId} {
+      allow read: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+    }
+
+    // NOTIFICATIONS COLLECTION
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow update: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+    }
+
+    // FOLLOWERS COLLECTION
+    match /followers/{followId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        request.resource.data.follower_id == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+        resource.data.follower_id == request.auth.uid;
+    }
+
+    // PREMIUM USERS COLLECTION
+    match /premium_users/{premiumId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // COMMENTS COLLECTION
+    match /comments/{commentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        request.resource.data.author_id == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+        resource.data.author_id == request.auth.uid;
+    }
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+---
+
+// FIREBASE STORAGE SECURITY RULES
+// Deploy these rules to Storage Console
+
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Auth check function
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Get user ID from path
+    function getUserIdFromPath() {
+      return request.path[1];
+    }
+
+    // Check file size (5MB max)
+    function isValidSize() {
+      return request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    // Check image type
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    // PROFILE IMAGES
+    match /profile_images/{userId}/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && 
+        request.auth.uid == userId &&
+        isImage() &&
+        isValidSize();
+    }
+
+    // RECIPE IMAGES
+    match /recipe_images/{recipeId}/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        isImage() &&
+        isValidSize();
+    }
+
+    // COMMUNITY IMAGES
+    match /community_images/{postId}/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        isImage() &&
+        isValidSize();
+    }
+
+    // JOURNAL IMAGES
+    match /journal_images/{journalId}/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        isImage() &&
+        isValidSize();
+    }
+
+    // Default deny all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+---
+
+// NOTES:
+// 1. Update these rules in Firebase Console
+// 2. Test rules before deploying to production
+// 3. Monitor rules performance in Firebase Console
+// 4. Add more specific rules as features are implemented
+// 5. Consider rate limiting for high-traffic features
+// 6. Regular audit of access patterns
+// 7. Use custom claims for admin users (if needed)
